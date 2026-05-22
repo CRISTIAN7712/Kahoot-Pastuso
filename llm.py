@@ -8,18 +8,30 @@ load_dotenv()
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 
+# 🔥 Validar que la API key esté configurada
+if not OPENROUTER_API_KEY:
+    print("⚠️  WARNING: OPENROUTER_API_KEY no está configurada en .env")
+    print("   El LLM no funcionará hasta que agregues tu clave de OpenRouter")
+
 MODELOS = [
-    "meta-llama/llama-3-8b-instruct:free",   # 🔥 principal (rápido)
-    "mistralai/mistral-7b-instruct:free",    # 🔁 fallback
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", # 🔥 principal (rápido)
+    "meta-llama/llama-3-8b-instruct:free",   # 🔁 fallback
     "nvidia/nemotron-3-super-120b-a12b:free" # 🧠 último recurso
 ]
 
 def call_llm(prompt, max_retries=5):
+    # 🔥 Validar API key antes de intentar llamada
+    if not OPENROUTER_API_KEY:
+        print("❌ call_llm: OPENROUTER_API_KEY no configurada")
+        return "😅 Configura tu API key de OpenRouter en .env"
+    
     url = "https://openrouter.ai/api/v1/chat/completions"
     
     headers = {
         "Authorization": f"Bearer {OPENROUTER_API_KEY}",
         "Content-Type": "application/json",
+        "HTTP-Referer": "https://github.com/tu-usuario/kahoot-pastuso",  # 🔥 Requerido por OpenRouter
+        "X-Title": "Kahoot Pastuso",  # 🔥 Requerido por OpenRouter
     }
     
     for attempt in range(max_retries):
@@ -47,7 +59,12 @@ def call_llm(prompt, max_retries=5):
                 continue
             
             if response.status_code != 200:
-                print(f"❌ HTTP {response.status_code}: {response.text}")
+                error_msg = response.text[:200] if len(response.text) > 200 else response.text
+                print(f"❌ HTTP {response.status_code} con {model}: {error_msg}")
+                
+                # 🔥 Log específico para errores de autenticación
+                if response.status_code in [401, 403]:
+                    print("💡 Verifica que tu OPENROUTER_API_KEY sea válida")
                 continue
             
             res_json = response.json()
@@ -58,8 +75,14 @@ def call_llm(prompt, max_retries=5):
             
             return res_json["choices"][0]["message"]["content"]
         
+        except requests.exceptions.ConnectionError:
+            print("❌ Error de conexión: verifica tu internet o que openrouter.ai esté disponible")
+            time.sleep(2)
+        except requests.exceptions.Timeout:
+            print("❌ Timeout: la API tardó mucho en responder")
+            time.sleep(2)
         except Exception as e:
-            print("❌ Exception:", e)
+            print(f"❌ Exception inesperada ({type(e).__name__}): {str(e)}")
             time.sleep(1)
     
     # 🔥 fallback final (NUNCA romper la app)

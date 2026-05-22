@@ -5,6 +5,15 @@ from llm import call_llm
 
 st.set_page_config(page_title="Juego Pastuso 🎮")
 
+# 🔧 Panel de desarrollo (solo visible en modo debug)
+with st.sidebar:
+    st.header("🔧 Desarrollo")
+    debug_llm = st.checkbox("🤖 Forzar LLM en feedback", value=False, help="Activa para usar siempre el LLM y ver logs")
+    
+    if debug_llm:
+        st.info("💡 Modo debug: Cada feedback usará el LLM")
+        st.caption("Revisa la terminal para ver respuestas y errores del LLM")
+
 @st.cache_resource
 def load_game():
     index = EmbeddingIndex("data.json")
@@ -45,7 +54,12 @@ if not st.session_state.respondido:
             st.session_state.score -= 5
             st.error(f"❌ Era: {pregunta['respuesta']}")
         
-        feedback = game.generar_feedback(correcta, pregunta["respuesta"])
+        # 🔥 Generar feedback con soporte para modo debug
+        feedback = game.generar_feedback(
+            correcta, 
+            pregunta["respuesta"],
+            debug=debug_llm  # ← Pasar flag de debug
+        )
         st.write(feedback)
 
 # 👉 MOSTRAR RESULTADO SI YA RESPONDIÓ
